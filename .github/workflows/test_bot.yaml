@@ -11,7 +11,28 @@ concurrency:
 
 # Daily job to run the simple forecast bot
 jobs:
+  # Skips the run until an LLM provider key secret exists, so runs do not fail
+  # before the bot is configured.
+  llm_key_check:
+    runs-on: ubuntu-latest
+    outputs:
+      ready: ${{ steps.check.outputs.ready }}
+    steps:
+      - id: check
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          if [ -n "$OPENROUTER_API_KEY" ] || [ -n "$OPENAI_API_KEY" ] || [ -n "$ANTHROPIC_API_KEY" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "LLM API key secret is not set yet (OPENROUTER_API_KEY / OPENAI_API_KEY / ANTHROPIC_API_KEY) - skipping test run."
+          fi
   forecast_job:
+    needs: llm_key_check
+    if: needs.llm_key_check.outputs.ready == 'true'
     runs-on: ubuntu-latest # determines the machine that will run the job - keep as is
     steps: # sets up the steps that will be run in order
       # setup repository with all necessary dependencies - keep as is
